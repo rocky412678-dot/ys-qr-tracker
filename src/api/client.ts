@@ -125,6 +125,7 @@ export function parseOrder(raw: unknown): GasOrder {
     drawingPdfUrl: asString(row.drawingPdfUrl),
     patternName: asString(row.patternName),
     bufferDays: toMoney(row.bufferDays),
+    materialLeadDays: toMoney(row.materialLeadDays),
     difficulty: asString(row.difficulty) || undefined,
     planningMode: asString(row.planningMode) || undefined,
     needsReview: Boolean(row.needsReview),

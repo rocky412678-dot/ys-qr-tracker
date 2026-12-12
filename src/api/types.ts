@@ -49,6 +49,8 @@ export interface GasOrder {
   drawingPdfUrl?: string
   patternName?: string
   bufferDays?: number | null
+  /** 材料・見積手配日数（営業日） */
+  materialLeadDays?: number | null
   difficulty?: string
   planningMode?: PlanningMode | string
   needsReview?: boolean
@@ -299,6 +301,7 @@ export interface CreateOrderPayload {
   drawingPdfUrl?: string
   patternName?: string
   bufferDays?: number | null
+  materialLeadDays?: number | null
   difficulty?: string
   planningMode?: PlanningMode | string
   needsReview?: boolean

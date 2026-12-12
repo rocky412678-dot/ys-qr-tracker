@@ -38,9 +38,16 @@ import {
 } from '../components/StateMessage'
 import {
   buildBackwardSchedulePreview,
+  defaultMaterialLeadDays,
   formatMd,
   internalTargetFromDeadline,
 } from '../lib/schedule'
+
+const MATERIAL_LEAD_PRESETS = [
+  { label: '在庫あり / 即着手（1日）', days: 1 },
+  { label: '通常手配（5営業日）', days: 5 },
+  { label: '大型・相見積（10営業日）', days: 10 },
+] as const
 import {
   CAPACITY_HIGHLIGHT_STEPS,
   COMPANY_NAME,
@@ -265,6 +272,7 @@ export function NewOrderPage() {
   const [drawingNo, setDrawingNo] = useState('')
   const [drawingPdfUrl, setDrawingPdfUrl] = useState('')
   const [bufferDays, setBufferDays] = useState('5')
+  const [materialLeadDays, setMaterialLeadDays] = useState('3')
   const [difficulty, setDifficulty] = useState('普通')
   const [planningMode, setPlanningMode] = useState<PlanningMode>('自動比率')
   const [needsReview, setNeedsReview] = useState(false)
@@ -406,10 +414,19 @@ export function NewOrderPage() {
     return buildBackwardSchedulePreview({
       deadline: fromDateInputValue(deadline),
       bufferDays: toMoney(bufferDays) ?? 0,
+      materialLeadDays: toMoney(materialLeadDays) ?? 0,
+      orderDate: todayJa(),
       steps: required,
       planningMode,
     })
-  }, [deadline, bufferDays, processDefs, processForm, planningMode])
+  }, [
+    deadline,
+    bufferDays,
+    materialLeadDays,
+    processDefs,
+    processForm,
+    planningMode,
+  ])
 
   const bufferExample = useMemo(() => {
     const dl = deadline ? fromDateInputValue(deadline) : ''
@@ -426,6 +443,7 @@ export function NewOrderPage() {
   const applyDifficulty = (tier: DifficultyTier) => {
     setDifficulty(tier.name)
     setBufferDays(String(tier.bufferDays))
+    setMaterialLeadDays(String(defaultMaterialLeadDays(tier.name)))
     setNeedsReview(Boolean(tier.needsReview))
   }
 
@@ -436,6 +454,7 @@ export function NewOrderPage() {
     setDrawingNo('')
     setDrawingPdfUrl('')
     setBufferDays('5')
+    setMaterialLeadDays('3')
     setDifficulty('普通')
     setPlanningMode('自動比率')
     setNeedsReview(false)
@@ -502,6 +521,11 @@ export function NewOrderPage() {
         ? String(order.bufferDays)
         : '5',
     )
+    setMaterialLeadDays(
+      order.materialLeadDays != null && Number.isFinite(order.materialLeadDays)
+        ? String(order.materialLeadDays)
+        : String(defaultMaterialLeadDays(order.difficulty || '普通')),
+    )
     setDifficulty(order.difficulty || '普通')
     setPlanningMode(
       order.planningMode === '工数指定' ? '工数指定' : '自動比率',
@@ -540,6 +564,7 @@ export function NewOrderPage() {
       const est = toMoney(estimatedTvc)
       const rev = toMoney(revenue)
       const buffer = toMoney(bufferDays)
+      const materialLead = toMoney(materialLeadDays)
       const processes = processDefs.map((def) => {
         const row = processForm[def.stepNo]
         const hoursNum = toMoney(row?.hours)
@@ -568,6 +593,7 @@ export function NewOrderPage() {
         drawingPdfUrl: drawingPdfUrl.trim() || undefined,
         patternName: patternName.trim() || undefined,
         bufferDays: buffer,
+        materialLeadDays: materialLead,
         difficulty: difficulty.trim() || undefined,
         planningMode,
         needsReview,
@@ -971,6 +997,43 @@ export function NewOrderPage() {
                     : '（例：12/25納期 − 5営業日 ＝ 12/18社内完成目標）'}
                 </span>
               </label>
+              {planningMode === '自動比率' ? (
+                <div className="field">
+                  <span>材料・見積手配日数（営業日）</span>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    step={1}
+                    value={materialLeadDays}
+                    onChange={(e) => setMaterialLeadDays(e.target.value)}
+                    disabled={saving}
+                    aria-label="材料・見積手配日数（営業日）"
+                  />
+                  <div className="material-lead-presets">
+                    {MATERIAL_LEAD_PRESETS.map((preset) => (
+                      <button
+                        key={preset.days}
+                        type="button"
+                        className={
+                          Number(materialLeadDays) === preset.days
+                            ? 'material-lead-preset material-lead-preset--on'
+                            : 'material-lead-preset'
+                        }
+                        disabled={saving}
+                        onClick={() =>
+                          setMaterialLeadDays(String(preset.days))
+                        }
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+                  <span className="field-help">
+                    Step3「材料・材料取り・部品手配」に直接割り当て。難易度で初期値（簡単/普通=3、難しい=5、特急=1）。
+                  </span>
+                </div>
+              ) : null}
             </div>
 
             <div className="planning-mode-block">
@@ -1042,9 +1105,12 @@ export function NewOrderPage() {
 
             {schedulePreview.lateAtRegistration ? (
               <div className="late-reg-banner" role="alert">
-                🚨 開始日超過: 第1工程の開始見込み（
-                {schedulePreview.firstStart || '—'}
-                ）が本日より前です。納期・バッファ・必要工程を見直してください。
+                🚨 開始日超過警告:
+                受注日（本日）から材料手配・製造・バッファを積むと希望納期に間に合いません。納期・バッファ・材料手配日数・必要工程を見直してください
+                {schedulePreview.firstStart
+                  ? `（第1工程開始見込み: ${schedulePreview.firstStart}）`
+                  : ''}
+                。
               </div>
             ) : null}
 
